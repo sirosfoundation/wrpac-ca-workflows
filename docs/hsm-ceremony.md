@@ -41,6 +41,12 @@ yubihsm-shell
 # the operational key before each tool command in the workflows.
 > put option 0 force-audit 01
 
+# force-audit alone logs nothing but boots: which commands are logged is the
+# command-audit option, all off from the factory. Log every signature (0x56,
+# sign-ecdsa): one entry per signature, so one tool command may sign at most
+# 62 times before the log has to be drained.
+> put option 0 command-audit 5601
+
 > get pubkey 0 0x0301
 > get pubkey 0 0x0302
 
