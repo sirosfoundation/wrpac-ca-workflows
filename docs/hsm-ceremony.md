@@ -31,20 +31,23 @@ yubihsm-shell
 > generate asymmetric 0 0x0301 wrpac-ca        3 sign-ecdsa,exportable-under-wrap ecp256
 > generate asymmetric 0 0x0302 wrpac-registrar 3 sign-ecdsa,exportable-under-wrap ecp256
 
-# Operational auth key: sign only, domain 3, no delegated capabilities.
-# Its ID in hex followed by its password is the PIN the workflows use.
-> put authkey 0 0x0310 wrpac-ops 3 sign-ecdsa none <ops password>
+# Operational auth key: sign and read the audit log, domain 3, no delegated
+# capabilities. Its ID in hex followed by its password is the PIN the
+# workflows use.
+> put authkey 0 0x0310 wrpac-ops 3 sign-ecdsa,get-log-entries none <ops password>
 
-# Enable the audit log and make it blocking for signatures (the device
-# refuses to sign when the log is full and unread), then read it regularly.
-> put option force-audit 01
+# Make the audit log blocking: the device refuses every operation once its
+# 62-entry log is full and unread. scripts/hsm-audit-drain.sh reads it with
+# the operational key before each tool command in the workflows.
+> put option 0 force-audit 01
 
 > get pubkey 0 0x0301
 > get pubkey 0 0x0302
 
 # Backup: wrapped export of both keys.
-> get wrapped 0 0x0300 asymmetric-key 0x0301 wrpac-ca.wrapped
-> get wrapped 0 0x0300 asymmetric-key 0x0302 wrpac-registrar.wrapped
+# yubihsm-shell 2.7.1: include_seed (0) comes before the file name.
+> get wrapped 0 0x0300 asymmetric-key 0x0301 0 wrpac-ca.wrapped
+> get wrapped 0 0x0300 asymmetric-key 0x0302 0 wrpac-registrar.wrapped
 > session close 0
 ```
 
@@ -68,6 +71,9 @@ either device.
 ## Afterwards
 
 - `YUBIHSM_PIN` Environment secret = `0310` + ops password.
+- The caller passes `pkcs11-conf: /etc/signers/<instance>/yubihsm_pkcs11.conf`
+  and `runner-labels` with the instance label, as `signer-host.sh add` set
+  them up.
 - Store the admin password, the wrap shares and the `.wrapped` files offline,
   separately. Delete them from every host.
 - The tool creates no keys: `bootstrap` certifies these two.
