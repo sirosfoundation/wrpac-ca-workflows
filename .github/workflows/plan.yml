@@ -12,13 +12,13 @@ on:
         type: string
       tool-version:
         type: string
-        default: v0.4.0
+        default: v0.4.1
       tool-sha256-amd64:
         type: string
-        default: e414ae9a0caa31a5d05f3863ec0087f93a38428837edb0bec11a41d942441d37
+        default: 73bb1567dfb40b49ee1f028c63229ae9ee8d7d5db6a592532df39524474a268c
       tool-sha256-arm64:
         type: string
-        default: 28b12ae923e26f76eab2d1302c68db263ec290f05e30daf89503c7bf7b6962f2
+        default: ae3b50697d67d538e6d1dabce9ae1c7e0ebaa5e14eb44e035ee64a28aa7228f4
       workflows-ref:
         description: ref of sirosfoundation/wrpac-ca-workflows to take scripts from (match the `uses:` ref)
         type: string
