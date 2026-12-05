@@ -23,6 +23,7 @@ on:
       status-list-validity: { type: string, default: 168h }
       state-repo: { required: true, type: string }
       runner-group: { type: string, default: signers }
+      runner-labels: { type: string, default: '', description: 'JSON array of runner labels; when set, replaces runner-group' }
       environment: { type: string, default: ca }
       pkcs11-conf: { type: string, default: /etc/yubihsm_pkcs11.conf }
       scheme-name: { type: string, default: SIROS wallet-relying party trust anchors }
@@ -41,9 +42,9 @@ permissions:
 
 jobs:
   bootstrap:
-    runs-on:
-      group: ${{ inputs.runner-group }}
-      labels: [self-hosted, Linux]
+    # A runner in the runner-group, or one selected by labels (a repository
+    # runner from signer-host.sh: ["self-hosted","Linux","signer","<instance>"]).
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON(format('{{"group":"{0}","labels":["self-hosted","Linux"]}}', inputs.runner-group)) }}
     environment: ${{ inputs.environment }}
     concurrency:
       group: wrpac-ca-${{ github.repository }}
