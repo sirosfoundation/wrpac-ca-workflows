@@ -109,6 +109,8 @@ jobs:
           YUBIHSM_PKCS11_CONF: ${{ inputs.pkcs11-conf }}
         run: |
           set -euo pipefail
+          # git drops empty directories; tools up to v0.3.1 do not recreate issued/
+          mkdir -p state/deployment/issued
           .wrpac-ca/scripts/hsm-audit-drain.sh apply
           siros-wrpac-tool apply -d state/deployment --from clients --out state/clients
           .wrpac-ca/scripts/hsm-audit-drain.sh lote
