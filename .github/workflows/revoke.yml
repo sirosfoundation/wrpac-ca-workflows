@@ -81,9 +81,13 @@ jobs:
           YUBIHSM_PKCS11_CONF: ${{ inputs.pkcs11-conf }}
         run: |
           set -euo pipefail
+          .wrpac-ca/scripts/hsm-audit-drain.sh revoke
           siros-wrpac-tool revoke -d state/deployment --reason "${{ inputs.reason }}" "${{ steps.serial.outputs.serial }}"
+          .wrpac-ca/scripts/hsm-audit-drain.sh lote
           siros-wrpac-tool lote -d state/deployment --scheme-name "${{ inputs.scheme-name }}" --operator "${{ inputs.operator }}" --territory "${{ inputs.territory }}"
+          .wrpac-ca/scripts/hsm-audit-drain.sh tsl
           siros-wrpac-tool tsl  -d state/deployment --scheme-name "${{ inputs.scheme-name }}" --operator "${{ inputs.operator }}" --territory "${{ inputs.territory }}"
+          .wrpac-ca/scripts/hsm-audit-drain.sh end
 
       - name: Commit state
         id: commit
