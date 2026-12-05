@@ -56,7 +56,7 @@ jobs:
           set -euo pipefail
           gh pr view "${{ github.event.pull_request.number }}" --json files --jq '.files[].path' > changed.txt
           specs_changed=false
-          grep -Eq '^clients/[^/]+\.(ya?ml|csr)$' changed.txt && specs_changed=true
+          grep -Eq '^(clients/[^/]+\.(ya?ml|csr)|templates/[^/]+\.ya?ml)$' changed.txt && specs_changed=true
           if [[ ! -f state/deployment/register.json ]]; then
             if [[ "$specs_changed" == true ]]; then
               echo "::error::${{ inputs.state-repo }} has no deployment yet; run the bootstrap workflow before registering parties"

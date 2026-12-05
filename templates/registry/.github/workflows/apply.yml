@@ -2,8 +2,9 @@ name: apply
 on:
   push:
     branches: [main]
-    # Specs and CSRs only: a README edit under clients/ must not start a signing job.
-    paths: ['clients/*.yaml', 'clients/*.yml', 'clients/*.csr']
+    # Specs, CSRs and registration templates only: a README edit must not
+    # start a signing job. A template edit re-issues every client using it.
+    paths: ['clients/*.yaml', 'clients/*.yml', 'clients/*.csr', 'templates/*.yaml', 'templates/*.yml']
 permissions:
   contents: read
   pull-requests: write

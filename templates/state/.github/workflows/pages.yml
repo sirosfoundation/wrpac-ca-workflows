@@ -22,6 +22,19 @@ jobs:
           mkdir -p _site
           cp site/* _site/
           [ -d deployment/public ] && cp deployment/public/* _site/ || echo "no deployment yet; publishing the index only"
+          # Each registered party's current material at a fixed URL, so a
+          # verifier can fetch it: /clients/<id>/{wrpac.pem,wrprc.jwt,verifier_info.json}.
+          # Only parties with an active (issued, not revoked, not superseded)
+          # entry: a revoked party's last certificates must not stay published
+          # as if current.
+          if [ -f deployment/register.json ] && [ -d clients ]; then
+            jq -r '.entries[] | select(.client_id != null and .client_id != "" and (.revoked|not) and (.superseded|not)) | .client_id' \
+              deployment/register.json | sort -u | while read -r id; do
+              [ -d "clients/$id" ] || continue
+              mkdir -p "_site/clients/$id"
+              cp "clients/$id"/* "_site/clients/$id/"
+            done
+          fi
           cp CNAME _site/CNAME
           touch _site/.nojekyll
           ls -la _site
