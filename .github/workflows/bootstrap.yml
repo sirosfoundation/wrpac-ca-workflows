@@ -23,6 +23,7 @@ on:
       status-list-validity: { type: string, default: 168h }
       state-repo: { required: true, type: string }
       runner-group: { type: string, default: signers }
+      runner-labels: { type: string, default: '', description: 'JSON array of runner labels; when set, replaces runner-group' }
       environment: { type: string, default: ca }
       pkcs11-conf: { type: string, default: /etc/yubihsm_pkcs11.conf }
       scheme-name: { type: string, default: SIROS wallet-relying party trust anchors }
@@ -41,9 +42,9 @@ permissions:
 
 jobs:
   bootstrap:
-    runs-on:
-      group: ${{ inputs.runner-group }}
-      labels: [self-hosted, Linux]
+    # A runner in the runner-group, or one selected by labels (a repository
+    # runner from signer-host.sh: ["self-hosted","Linux","signer","<instance>"]).
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON(format('{{"group":"{0}","labels":["self-hosted","Linux"]}}', inputs.runner-group)) }}
     environment: ${{ inputs.environment }}
     concurrency:
       group: wrpac-ca-${{ github.repository }}
@@ -73,6 +74,7 @@ jobs:
           if [[ -f state/deployment/register.json ]]; then
             echo "::error::${{ inputs.state-repo }} is already initialised; refusing to replace its CA"; exit 1
           fi
+          .wrpac-ca/scripts/hsm-audit-drain.sh init
           siros-wrpac-tool init -d state/deployment \
             --base-url "${{ inputs.base-url }}" \
             --ca-name "${{ inputs.ca-name }}" --registrar-name "${{ inputs.registrar-name }}" \
@@ -80,12 +82,15 @@ jobs:
             --crl-validity "${{ inputs.crl-validity }}" --status-list-validity "${{ inputs.status-list-validity }}" \
             --pkcs11-module "${{ inputs.pkcs11-module }}" --pkcs11-token "${{ inputs.pkcs11-token }}" \
             --ca-key-label "${{ inputs.ca-key-label }}" --registrar-key-label "${{ inputs.registrar-key-label }}"
+          .wrpac-ca/scripts/hsm-audit-drain.sh lote
           siros-wrpac-tool lote -d state/deployment --scheme-name "${{ inputs.scheme-name }}" --operator "${{ inputs.operator }}" --territory "${{ inputs.territory }}"
+          .wrpac-ca/scripts/hsm-audit-drain.sh tsl
           siros-wrpac-tool tsl  -d state/deployment --scheme-name "${{ inputs.scheme-name }}" --operator "${{ inputs.operator }}" --territory "${{ inputs.territory }}"
           # Nothing secret may be committed. With PKCS#11 the tool writes no key
           # file; make that a hard check rather than a belief.
           if ls state/deployment/*.key >/dev/null 2>&1; then
             echo "::error::a private key file was written to the deployment; aborting before commit"; exit 1
           fi
+          .wrpac-ca/scripts/hsm-audit-drain.sh end
       - name: Commit state
         run: .wrpac-ca/scripts/commit-state.sh state "bootstrap ${{ inputs.base-url }}"

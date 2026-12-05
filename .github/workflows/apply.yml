@@ -16,6 +16,10 @@ on:
       runner-group:
         type: string
         default: signers
+      runner-labels:
+        description: JSON array of runner labels; when set, replaces runner-group
+        type: string
+        default: ''
       environment:
         type: string
         default: ca
@@ -58,9 +62,9 @@ permissions:
 
 jobs:
   apply:
-    runs-on:
-      group: ${{ inputs.runner-group }}
-      labels: [self-hosted, Linux]
+    # A runner in the runner-group, or one selected by labels (a repository
+    # runner from signer-host.sh: ["self-hosted","Linux","signer","<instance>"]).
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON(format('{{"group":"{0}","labels":["self-hosted","Linux"]}}', inputs.runner-group)) }}
     environment: ${{ inputs.environment }}
     # Every HSM job of one instance shares this group: the CRL number and the
     # status list indices must advance in one order.
@@ -105,9 +109,13 @@ jobs:
           YUBIHSM_PKCS11_CONF: ${{ inputs.pkcs11-conf }}
         run: |
           set -euo pipefail
+          .wrpac-ca/scripts/hsm-audit-drain.sh apply
           siros-wrpac-tool apply -d state/deployment --from clients --out state/clients
+          .wrpac-ca/scripts/hsm-audit-drain.sh lote
           siros-wrpac-tool lote -d state/deployment --scheme-name "${{ inputs.scheme-name }}" --operator "${{ inputs.operator }}" --territory "${{ inputs.territory }}"
+          .wrpac-ca/scripts/hsm-audit-drain.sh tsl
           siros-wrpac-tool tsl  -d state/deployment --scheme-name "${{ inputs.scheme-name }}" --operator "${{ inputs.operator }}" --territory "${{ inputs.territory }}"
+          .wrpac-ca/scripts/hsm-audit-drain.sh end
 
       - name: Commit state
         id: commit

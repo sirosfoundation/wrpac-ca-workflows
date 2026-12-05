@@ -36,3 +36,28 @@ Run the same script **without** `--runner-token` after replicating the keys per
 the ceremony: everything is installed, nothing is registered. Failover is
 registering it and unregistering the primary. Nothing else changes: the
 register names key labels, not devices.
+
+## Ubuntu 26.04: the multi-instance signer host
+
+Ubuntu 26.04 has no `yubihsm-connector` package, so `host-setup.sh` does not
+apply there. Use `signer-host/signer-host.sh` from
+[sirosfoundation/trust-lists](https://github.com/sirosfoundation/trust-lists/tree/main/signer-host)
+instead: one YubiHSM per instance (by serial, over `yhusb://`), its own system user
+and group, and a runner registered to the registry repository with the labels
+`signer` and `<instance>`.
+
+```sh
+sudo ./signer-host.sh add <instance> --hsm-serial <serial> --repo <owner>/<domain> \
+     --runner-token "$(gh api -X POST repos/<owner>/<domain>/actions/runners/registration-token --jq .token)"
+```
+
+The registry's workflow files then select the runner by label and point at the
+instance's PKCS#11 configuration:
+
+```yaml
+    with:
+      runner-labels: '["self-hosted","Linux","signer","<instance>"]'
+      pkcs11-conf: /etc/signers/<instance>/yubihsm_pkcs11.conf
+```
+
+Skip step 5's runner-group access: a repository runner needs none.
