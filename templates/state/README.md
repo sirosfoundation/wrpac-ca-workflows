@@ -11,7 +11,7 @@ sole bypass.
 | `deployment/ca.pem`, `deployment/registrar.pem` | the Access CA and registration certificate provider certificates; their keys are on the HSM |
 | `deployment/issued/<serial>.pem` | every WRPAC ever issued |
 | `deployment/public/` | what https://__DOMAIN__/ serves: `crl.der`, `status-list.jwt`, `register.json`, `lote.json`, `tsl.xml` |
-| `clients/<id>/wrpac.pem`, `clients/<id>/wrprc.jwt` | current certificates per registered party |
+| `clients/<id>/wrpac.pem`, `clients/<id>/wrprc.jwt`, `clients/<id>/verifier_info.json` | current material per registered party; served at `https://__DOMAIN__/clients/<id>/` while the party's registration is active |
 
 Nothing in this repository is secret. With the keys on a PKCS#11 token the tool
 writes no key file, and the bootstrap workflow aborts if one ever appears.
