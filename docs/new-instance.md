@@ -77,8 +77,8 @@ a red run and an email.
 
 Run the registry repo's `bootstrap` workflow once with the parameters from
 the table. It refuses to run twice. Check the first Pages deploy at
-`https://<domain>/register.json`, `/crl.der`, `/status-list.jwt`,
-`/lote.json`, `/tsl.xml`. Then `gh workflow enable publish.yml -R <registry>`.
+`https://<domain>/register.json`, `/crl.der`, `/status-list.jwt` and
+`/ca/`. Then `gh workflow enable publish.yml -R <registry>`.
 
 ## 9. Publish cadence
 

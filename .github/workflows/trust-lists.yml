@@ -1,0 +1,118 @@
+# Build and sign the instance's ETSI TS 119 602 trust lists with tsl-tool
+# (g119612) and publish them through the state repository.
+#
+# The lists live in the registry repository under <lists-dir>/<name>/, each a
+# tsl-tool list directory (scheme.yaml, entities/), the layout
+# sirosfoundation/trust-lists uses. The workflow writes each list's pipeline
+# itself (scripts/sign-trust-list.sh: generate, increment the sequence from
+# the last published list, publish signed with the HSM key): a registry cannot
+# add sources or change how the lists are signed. They are signed on the instance's
+# HSM with the dedicated trust-list key (docs/hsm-ceremony.md, "Adding the
+# trust-list signing key"), whose self-signed certificate is
+# <lists-dir>/signer.pem. The output and signer.pem land in the state
+# repository's trust-lists/, which the site serves at /trust-lists/.
+name: trust-lists
+
+on:
+  workflow_call:
+    inputs:
+      state-repo: { required: true, type: string }
+      runner-group: { type: string, default: signers }
+      runner-labels: { type: string, default: '', description: 'JSON array of runner labels; when set, replaces runner-group' }
+      environment: { type: string, default: ca }
+      pkcs11-conf: { type: string, default: /etc/yubihsm_pkcs11.conf }
+      pkcs11-module: { type: string, default: /usr/lib/x86_64-linux-gnu/pkcs11/yubihsm_pkcs11.so }
+      token-label: { type: string, default: YubiHSM }
+      key-label: { type: string, default: wrpac-lists }
+      key-id: { type: string, default: '0303' }
+      lists-dir: { type: string, default: trust-lists }
+      tsl-tool-version: { type: string, default: v0.8.6 }
+      tsl-tool-sha256-amd64: { type: string, default: e6920fa4e036c7acdfe237464f7a6fd5d9b297c369c16697b7b83f2d9ce986d9 }
+      workflows-ref: { type: string, default: main }
+    secrets:
+      YUBIHSM_PIN: { required: true }
+      STATE_DEPLOY_KEY: { required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  trust-lists:
+    runs-on: ${{ inputs.runner-labels != '' && fromJSON(inputs.runner-labels) || fromJSON(format('{{"group":"{0}","labels":["self-hosted","Linux"]}}', inputs.runner-group)) }}
+    environment: ${{ inputs.environment }}
+    # Same group as apply, revoke and publish: one HSM user at a time, and the
+    # audit-log drain sees every signature.
+    concurrency:
+      group: wrpac-ca-${{ github.repository }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          path: registry
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: ${{ inputs.state-repo }}
+          ssh-key: ${{ secrets.STATE_DEPLOY_KEY }}
+          path: state
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: sirosfoundation/wrpac-ca-workflows
+          ref: ${{ inputs.workflows-ref }}
+          path: .wrpac-ca
+      - name: Install tsl-tool ${{ inputs.tsl-tool-version }}
+        run: .wrpac-ca/scripts/install-tsl-tool.sh "${{ inputs.tsl-tool-version }}" "${{ inputs.tsl-tool-sha256-amd64 }}"
+      - name: Check the listed certificates
+        run: .wrpac-ca/scripts/check-trust-list-anchors.sh "registry/${{ inputs.lists-dir }}" state/deployment
+      - name: Sign the lists
+        env:
+          YUBIHSM_PIN: ${{ secrets.YUBIHSM_PIN }}
+          YUBIHSM_PKCS11_CONF: ${{ inputs.pkcs11-conf }}
+          SIROS_WRPAC_PKCS11_PIN: ${{ secrets.YUBIHSM_PIN }}
+          LISTS: registry/${{ inputs.lists-dir }}
+        run: |
+          set -euo pipefail
+          SIGNER="$PWD/$LISTS/signer.pem"
+          [ -f "$SIGNER" ] || { echo "::error::$LISTS/signer.pem is missing (see docs/hsm-ceremony.md)"; exit 1; }
+          .wrpac-ca/scripts/hsm-audit-drain.sh lists-check
+          .wrpac-ca/scripts/check-list-signer.sh "$SIGNER" "${{ inputs.key-id }}" \
+            "${{ inputs.pkcs11-module }}" "${{ inputs.token-label }}" "${{ inputs.key-label }}"
+          # Sign into a fresh directory and replace the published one only when
+          # every list has signed, so a removed or renamed list stops being served.
+          STAGE="$(mktemp -d)"
+          trap 'rm -rf "$STAGE"' EXIT
+          export OUTPUT_DIR="$STAGE"
+          # tsl-tool reads the PIN from a pkcs11: URI without percent-decoding, so
+          # ";", "#", "?" and "%" in it would cut it short: refuse such a PIN here.
+          case "$YUBIHSM_PIN" in *[\;\#\?%]*|*[[:cntrl:]]*)
+            echo "::error::YUBIHSM_PIN holds a character tsl-tool's PKCS#11 URI cannot carry (; # ? % or a control character)"; exit 1 ;;
+          esac
+          export PKCS11_URI="pkcs11:module=${{ inputs.pkcs11-module }};pin=${YUBIHSM_PIN};token=${{ inputs.token-label }}"
+          export PKCS11_KEY_LABEL="${{ inputs.key-label }}"
+          # tsl-tool reads the certificate from the file (file: prefix), not the token.
+          export PKCS11_CERT_LABEL="file:$SIGNER"
+          export PKCS11_KEY_ID="${{ inputs.key-id }}"
+          for dir in "$LISTS"/*/; do
+            [ -f "$dir/scheme.yaml" ] || continue
+            name="$(basename "$dir")"
+            echo "::group::$name"
+            .wrpac-ca/scripts/hsm-audit-drain.sh "lists-$name"
+            out="$STAGE/.lists/$name"; mkdir -p "$out"
+            .wrpac-ca/scripts/sign-trust-list.sh "$PWD/$dir" "$out" "$PWD/state/trust-lists" "$PWD/state/deployment"
+            # Each list publishes under its own distribution-point name; two
+            # lists writing the same file would silently replace one another.
+            for f in "$out"/*; do
+              [ -e "$f" ] || { echo "::error::$name published nothing"; exit 1; }
+              base="$(basename "$f")"
+              [ ! -e "$STAGE/$base" ] || { echo "::error::$name and an earlier list both publish $base"; exit 1; }
+              mv "$f" "$STAGE/$base"
+            done
+            echo "::endgroup::"
+          done
+          rm -rf "$STAGE/.lists"
+          .wrpac-ca/scripts/hsm-audit-drain.sh end
+          cp "$SIGNER" "$STAGE/signer.pem"
+          rm -rf state/trust-lists
+          mkdir -p state/trust-lists
+          cp -a "$STAGE"/. state/trust-lists/
+      - name: Commit state
+        run: .wrpac-ca/scripts/commit-state.sh state "trust lists (${{ github.run_id }})"
