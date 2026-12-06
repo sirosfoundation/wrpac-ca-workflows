@@ -56,8 +56,12 @@ Environment as `STATE_DEPLOY_KEY`, then destroy the local copy. `apply`,
 Enable Pages on the state repo with **GitHub Actions** as the source and
 `<domain>` as the custom domain. Create a DNS `CNAME` for `<domain>` pointing
 at `sirosfoundation.github.io`. Turn on *Enforce HTTPS* once the certificate
-is provisioned. The state repo's `pages.yml` serves `deployment/public/` at
-the site root, plus a small index.
+is provisioned. The state repo's `pages.yml` runs `scripts/build-site.py`,
+which serves `deployment/public/` at the site root and builds an overview and a
+page per registered party (`/clients/<id>/`) from the published
+`register.json`. The page frame is `site/layout.html`, in the style of the
+other SIROS sites; `site/about.html`, if present, replaces the overview's
+description.
 
 ## 7. Host and keys
 

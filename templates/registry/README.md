@@ -15,8 +15,21 @@ are wallet-relying parties too, so this covers issuers as well as verifiers.
 
 The registrar publishes at **https://__DOMAIN__/**: `crl.der`,
 `status-list.jwt`, `register.json`, and the trust anchors as `lote.json`
-(ETSI TS 119 602) and `tsl.xml` (ETSI TS 119 612). Issued certificates are in
-[__STATE_REPO__](https://github.com/__STATE_REPO__) under `clients/<id>/`.
+(ETSI TS 119 602) and `tsl.xml` (ETSI TS 119 612). Each registered party has
+a page, with its certificates at fixed URLs below it:
+
+| URL | Content |
+|---|---|
+| `/clients/<id>/` | the party's page |
+| `/clients/<id>/wrpac.pem` | access certificate |
+| `/clients/<id>/chain.pem` | access certificate followed by the Access CA |
+| `/clients/<id>/wrprc.jwt` | registration certificate |
+| `/clients/<id>/verifier_info.json` | registrar dataset, for a party that requests credentials |
+| `/clients/<id>/index.json` | the registration as JSON |
+| `/clients/index.json` | every registered party |
+| `/ca.pem`, `/registrar.pem` | Access CA and registrar certificates |
+
+A revoked party keeps its page, marked revoked, without certificate files.
 
 ## Registering
 
