@@ -14,6 +14,9 @@ LISTS="$1"; DEP="$2"
 der() { openssl x509 -in "$1" -outform DER | sha256sum | cut -d' ' -f1; }
 CA="$(der "$DEP/ca.pem")"; REG="$(der "$DEP/registrar.pem")"
 fail=0; n=0
+# tsl-tool follows symbolic links, so a link could point at anything: refuse them.
+while IFS= read -r -d '' l; do echo "::error::$l is a symbolic link"; fail=1; done \
+  < <(find "$LISTS" -type l -print0)
 for scheme in "$LISTS"/*/scheme.yaml; do
   [ -f "$scheme" ] || continue
   dir="$(dirname "$scheme")"

@@ -2,8 +2,10 @@
 # (g119612) and publish them through the state repository.
 #
 # The lists live in the registry repository under <lists-dir>/<name>/, each a
-# tsl-tool list directory (.pipeline.yaml, scheme.yaml, entities/), the same
-# layout sirosfoundation/trust-lists uses. They are signed on the instance's
+# tsl-tool list directory (scheme.yaml, entities/), the layout
+# sirosfoundation/trust-lists uses. The workflow writes each list's pipeline
+# itself (generate, increment the sequence, publish signed with the HSM key):
+# a registry cannot add sources or change how the lists are signed. They are signed on the instance's
 # HSM with the dedicated trust-list key (docs/hsm-ceremony.md, "Adding the
 # trust-list signing key"), whose self-signed certificate is
 # <lists-dir>/signer.pem. The output and signer.pem land in the state
@@ -86,16 +88,28 @@ jobs:
           export PKCS11_CERT_LABEL="file:$SIGNER"
           export PKCS11_KEY_ID="${{ inputs.key-id }}"
           for dir in "$LISTS"/*/; do
-            [ -f "$dir/.pipeline.yaml" ] || continue
+            [ -f "$dir/scheme.yaml" ] || continue
             name="$(basename "$dir")"
             echo "::group::$name"
             .wrpac-ca/scripts/hsm-audit-drain.sh "lists-$name"
+            out="$STAGE/.lists/$name"; mkdir -p "$out"
             pipeline="$(mktemp --suffix=.yaml)"
-            LIST_DIR="$PWD/$dir" envsubst < "$dir/.pipeline.yaml" > "$pipeline"
-            (cd "$STAGE" && tsl-tool "$pipeline")
+            # shellcheck disable=SC2016 # envsubst takes the variable names literally
+            LIST_DIR="$PWD/$dir" OUT="$out" envsubst '$LIST_DIR $OUT $PKCS11_URI $PKCS11_KEY_LABEL $PKCS11_CERT_LABEL $PKCS11_KEY_ID' \
+              < .wrpac-ca/templates/trust-list-pipeline.yaml > "$pipeline"
+            (cd "$out" && tsl-tool "$pipeline")
             rm -f "$pipeline"; pipeline=""
+            # Each list publishes under its own distribution-point name; two
+            # lists writing the same file would silently replace one another.
+            for f in "$out"/*; do
+              [ -e "$f" ] || { echo "::error::$name published nothing"; exit 1; }
+              base="$(basename "$f")"
+              [ ! -e "$STAGE/$base" ] || { echo "::error::$name and an earlier list both publish $base"; exit 1; }
+              mv "$f" "$STAGE/$base"
+            done
             echo "::endgroup::"
           done
+          rm -rf "$STAGE/.lists"
           .wrpac-ca/scripts/hsm-audit-drain.sh end
           cp "$SIGNER" "$STAGE/signer.pem"
           rm -rf state/trust-lists
