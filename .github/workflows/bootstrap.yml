@@ -26,9 +26,9 @@ on:
       runner-labels: { type: string, default: '', description: 'JSON array of runner labels; when set, replaces runner-group' }
       environment: { type: string, default: ca }
       pkcs11-conf: { type: string, default: /etc/yubihsm_pkcs11.conf }
-      scheme-name: { type: string, default: SIROS wallet-relying party trust anchors }
-      operator: { type: string, default: SIROS Foundation }
-      territory: { type: string, default: SE }
+      scheme-name: { type: string, default: SIROS wallet-relying party trust anchors, description: 'Unused: trust lists are built by tsl-tool in the trust-lists workflow. Kept so existing callers still validate.' }
+      operator: { type: string, default: SIROS Foundation, description: 'Unused: trust lists are built by tsl-tool in the trust-lists workflow. Kept so existing callers still validate.' }
+      territory: { type: string, default: SE, description: 'Unused: trust lists are built by tsl-tool in the trust-lists workflow. Kept so existing callers still validate.' }
       tool-version: { type: string, default: v0.4.2 }
       tool-sha256-amd64: { type: string, default: 750a5473f5570cfa252aed2936b5c6eb59f16c9ac70fb6142327b7b6eada81ed }
       tool-sha256-arm64: { type: string, default: 63e6cba4133a6c38bc7a16ed342a98c33a26392b3e080b65bd712ad3de3901c5 }
@@ -82,10 +82,6 @@ jobs:
             --crl-validity "${{ inputs.crl-validity }}" --status-list-validity "${{ inputs.status-list-validity }}" \
             --pkcs11-module "${{ inputs.pkcs11-module }}" --pkcs11-token "${{ inputs.pkcs11-token }}" \
             --ca-key-label "${{ inputs.ca-key-label }}" --registrar-key-label "${{ inputs.registrar-key-label }}"
-          .wrpac-ca/scripts/hsm-audit-drain.sh lote
-          siros-wrpac-tool lote -d state/deployment --scheme-name "${{ inputs.scheme-name }}" --operator "${{ inputs.operator }}" --territory "${{ inputs.territory }}"
-          .wrpac-ca/scripts/hsm-audit-drain.sh tsl
-          siros-wrpac-tool tsl  -d state/deployment --scheme-name "${{ inputs.scheme-name }}" --operator "${{ inputs.operator }}" --territory "${{ inputs.territory }}"
           # Nothing secret may be committed. With PKCS#11 the tool writes no key
           # file; make that a hard check rather than a belief.
           if ls state/deployment/*.key >/dev/null 2>&1; then

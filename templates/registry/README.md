@@ -14,8 +14,9 @@ are wallet-relying parties too, so this covers issuers as well as verifiers.
 > registrar have no standing outside the __DOMAIN__ ecosystem.
 
 The registrar publishes at **https://__DOMAIN__/**: `crl.der`,
-`status-list.jwt`, `register.json`, and the trust anchors as `lote.json`
-(ETSI TS 119 602) and `tsl.xml` (ETSI TS 119 612). Each registered party has
+`status-list.jwt` and `register.json`, and under `/trust-lists/` the ETSI
+TS 119 602 lists naming its certificates (WRPAC providers and WRPRC
+providers), built and signed with tsl-tool. Each registered party has
 a page, with its certificates at fixed URLs below it:
 
 | URL | Content |

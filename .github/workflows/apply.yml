@@ -28,12 +28,15 @@ on:
         type: string
         default: /etc/yubihsm_pkcs11.conf
       scheme-name:
+        description: 'Unused: trust lists are built by tsl-tool in the trust-lists workflow. Kept so existing callers still validate.'
         type: string
         default: SIROS wallet-relying party trust anchors
       operator:
+        description: 'Unused: trust lists are built by tsl-tool in the trust-lists workflow. Kept so existing callers still validate.'
         type: string
         default: SIROS Foundation
       territory:
+        description: 'Unused: trust lists are built by tsl-tool in the trust-lists workflow. Kept so existing callers still validate.'
         type: string
         default: SE
       tool-version:
@@ -113,10 +116,6 @@ jobs:
           mkdir -p state/deployment/issued
           .wrpac-ca/scripts/hsm-audit-drain.sh apply
           siros-wrpac-tool apply -d state/deployment --from clients --out state/clients
-          .wrpac-ca/scripts/hsm-audit-drain.sh lote
-          siros-wrpac-tool lote -d state/deployment --scheme-name "${{ inputs.scheme-name }}" --operator "${{ inputs.operator }}" --territory "${{ inputs.territory }}"
-          .wrpac-ca/scripts/hsm-audit-drain.sh tsl
-          siros-wrpac-tool tsl  -d state/deployment --scheme-name "${{ inputs.scheme-name }}" --operator "${{ inputs.operator }}" --territory "${{ inputs.territory }}"
           .wrpac-ca/scripts/hsm-audit-drain.sh end
 
       - name: Commit state

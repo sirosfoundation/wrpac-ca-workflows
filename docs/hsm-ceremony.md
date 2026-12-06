@@ -74,6 +74,46 @@ material never touches the runner host in the clear after the ceremony.
 Object IDs and labels survive import, so `KeyByLabel` finds the same key on
 either device.
 
+## Adding the trust-list signing key
+
+The instance's trust lists (ETSI TS 119 602 LoTEs, built by tsl-tool in the
+`trust-lists` workflow) are signed with a key of their own, so that neither
+the Access CA nor the registrar key signs anything a relying party anchors
+in. Generate it in the instance's domain (3 above, 1 on wrpac.siros.org)
+with the admin key; the operational key already holds `sign-ecdsa`, so it
+needs no change.
+
+```
+yubihsm-shell
+> connect
+> session open 1 <admin password>
+> generate asymmetric 0 0x0303 wrpac-lists 3 sign-ecdsa,exportable-under-wrap ecp256
+> get pubkey 0 0x0303
+> get wrapped 0 0x0300 asymmetric-key 0x0303 0 wrpac-lists.wrapped
+> session close 0
+```
+
+Keep `wrpac-lists.wrapped` with the other wrapped keys; on the standby,
+`put wrapped 0 0x0300 wrpac-lists.wrapped`.
+
+The list signer's certificate is not stored on the HSM: reading an opaque
+object needs `get-opaque`, which the operational key does not have. Issue it
+self-signed into a file and commit it to the registry repository as
+`trust-lists/signer.pem`:
+
+```
+YUBIHSM_PKCS11_CONF=/etc/signers/<instance>/yubihsm_pkcs11.conf \
+tsl-tool -selfsign-cert \
+  -pkcs11-uri "pkcs11:module=/usr/lib/x86_64-linux-gnu/pkcs11/yubihsm_pkcs11.so;pin=0002<admin password>;token=YubiHSM" \
+  -key-label wrpac-lists -key-id 0303 \
+  -subject "<domain> Trust List Signer" -days 3650 \
+  -output signer.pem
+```
+
+Without `-cert-label` tsl-tool writes the certificate only to `-output`
+(tsl-tool with g119612#80). The workflow refuses to sign when
+`signer.pem` does not belong to the token key.
+
 ## Afterwards
 
 - `YUBIHSM_PIN` Environment secret = `0310` + ops password.
