@@ -81,6 +81,11 @@ jobs:
           STAGE="$(mktemp -d)"
           trap 'rm -rf "$STAGE"' EXIT
           export OUTPUT_DIR="$STAGE"
+          # tsl-tool reads the PIN from a pkcs11: URI without percent-decoding, so
+          # ";", "#", "?" and "%" in it would cut it short: refuse such a PIN here.
+          case "$YUBIHSM_PIN" in *[\;\#\?%]*|*[[:cntrl:]]*)
+            echo "::error::YUBIHSM_PIN holds a character tsl-tool's PKCS#11 URI cannot carry (; # ? % or a control character)"; exit 1 ;;
+          esac
           export PKCS11_URI="pkcs11:module=${{ inputs.pkcs11-module }};pin=${YUBIHSM_PIN};token=${{ inputs.token-label }}"
           export PKCS11_KEY_LABEL="${{ inputs.key-label }}"
           # tsl-tool reads the certificate from the file (file: prefix), not the token.

@@ -20,7 +20,11 @@ while IFS= read -r -d '' l; do echo "::error::$l is a symbolic link"; fail=1; do
 for scheme in "$LISTS"/*/scheme.yaml; do
   [ -f "$scheme" ] || continue
   dir="$(dirname "$scheme")"
-  type="$(sed -n 's/^schemeType:[[:space:]]*"\{0,1\}\([^"]*\)"\{0,1\}[[:space:]]*$/\1/p' "$scheme")"
+  # The value of the top-level schemeType key: plain, 'single' or "double"
+  # quoted, with or without a trailing comment.
+  type="$(sed -n 's/^schemeType:[[:space:]]*//p' "$scheme" | head -n1 \
+    | sed -e 's/[[:space:]]\+#.*$//' -e 's/[[:space:]]*$//' \
+          -e "s/^'\(.*\)'\$/\1/" -e 's/^"\(.*\)"$/\1/')"
   case "$type" in
     http://uri.etsi.org/19602/LoTEType/EUWRPACProvidersList) want="$CA"; what="ca.pem" ;;
     http://uri.etsi.org/19602/LoTEType/EUWRPRCProvidersList) want="$REG"; what="registrar.pem" ;;
