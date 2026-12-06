@@ -74,26 +74,32 @@ jobs:
           .wrpac-ca/scripts/hsm-audit-drain.sh lists-check
           .wrpac-ca/scripts/check-list-signer.sh "$SIGNER" "${{ inputs.key-id }}" \
             "${{ inputs.pkcs11-module }}" "${{ inputs.token-label }}" "${{ inputs.key-label }}"
-          export OUTPUT_DIR="$PWD/state/trust-lists"
+          # Sign into a fresh directory and replace the published one only when
+          # every list has signed, so a removed or renamed list stops being served.
+          STAGE="$(mktemp -d)"; pipeline=""
+          # The expanded pipeline holds the PIN: never print it, remove it on any exit.
+          trap 'rm -rf "$STAGE"; [ -z "$pipeline" ] || rm -f "$pipeline"' EXIT
+          export OUTPUT_DIR="$STAGE"
           export PKCS11_URI="pkcs11:module=${{ inputs.pkcs11-module }};pin=${YUBIHSM_PIN};token=${{ inputs.token-label }}"
           export PKCS11_KEY_LABEL="${{ inputs.key-label }}"
           # tsl-tool reads the certificate from the file (file: prefix), not the token.
           export PKCS11_CERT_LABEL="file:$SIGNER"
           export PKCS11_KEY_ID="${{ inputs.key-id }}"
-          mkdir -p "$OUTPUT_DIR"
           for dir in "$LISTS"/*/; do
             [ -f "$dir/.pipeline.yaml" ] || continue
             name="$(basename "$dir")"
             echo "::group::$name"
             .wrpac-ca/scripts/hsm-audit-drain.sh "lists-$name"
             pipeline="$(mktemp --suffix=.yaml)"
-            # The expanded pipeline holds the PIN: never print it.
             LIST_DIR="$PWD/$dir" envsubst < "$dir/.pipeline.yaml" > "$pipeline"
-            (cd "$OUTPUT_DIR" && tsl-tool "$pipeline")
-            rm -f "$pipeline"
+            (cd "$STAGE" && tsl-tool "$pipeline")
+            rm -f "$pipeline"; pipeline=""
             echo "::endgroup::"
           done
           .wrpac-ca/scripts/hsm-audit-drain.sh end
-          cp "$SIGNER" "$OUTPUT_DIR/signer.pem"
+          cp "$SIGNER" "$STAGE/signer.pem"
+          rm -rf state/trust-lists
+          mkdir -p state/trust-lists
+          cp -a "$STAGE"/. state/trust-lists/
       - name: Commit state
         run: .wrpac-ca/scripts/commit-state.sh state "trust lists (${{ github.run_id }})"

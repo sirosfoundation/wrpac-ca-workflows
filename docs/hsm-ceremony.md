@@ -104,14 +104,18 @@ self-signed into a file and commit it to the registry repository as
 ```
 YUBIHSM_PKCS11_CONF=/etc/signers/<instance>/yubihsm_pkcs11.conf \
 tsl-tool -selfsign-cert \
-  -pkcs11-uri "pkcs11:module=/usr/lib/x86_64-linux-gnu/pkcs11/yubihsm_pkcs11.so;pin=0002<admin password>;token=YubiHSM" \
+  -pkcs11-uri "pkcs11:module=/usr/lib/x86_64-linux-gnu/pkcs11/yubihsm_pkcs11.so;pin=0001<admin password>;token=YubiHSM" \
   -key-label wrpac-lists -key-id 0303 \
   -subject "<domain> Trust List Signer" -days 3650 \
   -output signer.pem
 ```
 
+The PIN is the admin key's ID in 4 hex digits, then its password: `0001` for
+the key `session open 1` uses above. If your admin key has another ID, use
+that ID in both places.
+
 Without `-cert-label` tsl-tool writes the certificate only to `-output`
-(tsl-tool with g119612#80). The workflow refuses to sign when
+(tsl-tool v0.8.6 and later). The workflow refuses to sign when
 `signer.pem` does not belong to the token key.
 
 ## Afterwards

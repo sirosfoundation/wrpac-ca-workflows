@@ -23,8 +23,23 @@ for scheme in "$LISTS"/*/scheme.yaml; do
     http://uri.etsi.org/19602/LoTEType/EUWRPRCProvidersList) want="$REG"; what="registrar.pem" ;;
     *) echo "::error::$dir: schemeType '$type' is not a WRPAC or WRPRC providers list"; fail=1; continue ;;
   esac
-  certs=("$dir"/entities/*/*.pem)
-  if [ ! -f "${certs[0]}" ]; then echo "::error::$dir lists no certificate"; fail=1; continue; fi
+  # tsl-tool also reads .crt, .cer, .der, .jwk and .did files, and every
+  # certificate in a PEM file: allow only entity.yaml and single-certificate
+  # .pem files, so nothing reaches the list without this check.
+  certs=()
+  while IFS= read -r -d '' f; do
+    case "$(basename "$f")" in
+      entity.yaml) ;;
+      *.pem)
+        if [ "$(grep -c -- '-----BEGIN ' "$f")" != 1 ] || ! grep -q -- '-----BEGIN CERTIFICATE-----' "$f"; then
+          echo "::error::$f must hold exactly one certificate"; fail=1
+        else
+          certs+=("$f")
+        fi ;;
+      *) echo "::error::$f: only entity.yaml and .pem certificates are allowed in a list's entities"; fail=1 ;;
+    esac
+  done < <(find "$dir/entities" -type f -print0 2>/dev/null)
+  if [ "${#certs[@]}" = 0 ]; then echo "::error::$dir lists no certificate"; fail=1; continue; fi
   for c in "${certs[@]}"; do
     n=$((n+1))
     if [ "$(der "$c")" != "$want" ]; then
