@@ -58,6 +58,10 @@ shopt -s nullglob
 dry=("$WORK"/dry/*.json)
 [ "${#dry[@]}" = 1 ] || { echo "::error::$LIST: expected one list, the dry run wrote ${#dry[@]}" >&2; exit 1; }
 base="$(basename "${dry[0]}")"
+# The name comes from the first distribution point. The site serves only
+# names matching its LIST_RE (templates/state/scripts/build-site.py).
+[[ $base =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.json$ ]] \
+  || { echo "::error::$LIST: output name '$base' (from distributionPoints) has characters the site does not serve; use letters, digits, '.', '_' and '-'" >&2; exit 1; }
 check_anchors "${dry[0]}"
 seq_of() { jq -er '.LoTE.ListAndSchemeInformation.LoTESequenceNumber | numbers' "$1"; }
 
