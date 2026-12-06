@@ -92,7 +92,7 @@ jobs:
             echo "::group::$name"
             .wrpac-ca/scripts/hsm-audit-drain.sh "lists-$name"
             out="$STAGE/.lists/$name"; mkdir -p "$out"
-            .wrpac-ca/scripts/sign-trust-list.sh "$PWD/$dir" "$out" "$PWD/state/trust-lists"
+            .wrpac-ca/scripts/sign-trust-list.sh "$PWD/$dir" "$out" "$PWD/state/trust-lists" "$PWD/state/deployment"
             # Each list publishes under its own distribution-point name; two
             # lists writing the same file would silently replace one another.
             for f in "$out"/*; do

@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# sign-trust-list.sh <list-dir> <out-dir> <published-dir>
+# sign-trust-list.sh <list-dir> <out-dir> <published-dir> <deployment-dir>
 #
 # Build and sign one TS 119 602 list with tsl-tool into <out-dir>.
+#
+# Before signing, the generated list itself is checked: every service digital
+# identity in it must be X.509 certificates only, each the deployment's ca.pem
+# (WRPAC providers list) or registrar.pem (WRPRC providers list). This checks
+# what tsl-tool read, whatever the input files look like.
 #
 # The pipeline is fixed here and written as JSON with jq, so no directory
 # name or PIN is pasted into YAML: generate the list from <list-dir>,
@@ -14,8 +19,8 @@
 # makes the new list one higher.
 set -euo pipefail
 
-LIST="${1:?usage: sign-trust-list.sh <list-dir> <out-dir> <published-dir>}"
-OUT="${2:?out-dir missing}"; PUBLISHED="${3:?published-dir missing}"
+LIST="${1:?usage: sign-trust-list.sh <list-dir> <out-dir> <published-dir> <deployment-dir>}"
+OUT="${2:?out-dir missing}"; PUBLISHED="${3:?published-dir missing}"; DEP="${4:?deployment-dir missing}"
 : "${PKCS11_URI:?}" "${PKCS11_KEY_LABEL:?}" "${PKCS11_CERT_LABEL:?}" "${PKCS11_KEY_ID:?}"
 
 WORK="$(mktemp -d)"
@@ -31,12 +36,29 @@ pipeline() { # <out> [signing args...]: JSON pipeline on stdout
     --args "$@"
 }
 
+check_anchors() { # <list.json>
+  local type want what
+  type="$(jq -r '.LoTE.ListAndSchemeInformation.LoTEType' "$1")"
+  case "$type" in
+    http://uri.etsi.org/19602/LoTEType/EUWRPACProvidersList) what=ca.pem ;;
+    http://uri.etsi.org/19602/LoTEType/EUWRPRCProvidersList) what=registrar.pem ;;
+    *) echo "::error::$1: LoTEType '$type' is not a WRPAC or WRPRC providers list" >&2; return 1 ;;
+  esac
+  want="$(openssl x509 -in "$DEP/$what" -outform DER | base64 -w0)"
+  jq -e --arg want "$want" '[.. | objects | select(has("ServiceDigitalIdentity")) | .ServiceDigitalIdentity] as $ids
+    | ($ids | length) > 0
+      and all($ids[]; keys == ["X509Certificates"] and (.X509Certificates | length) > 0
+              and all(.X509Certificates[]; .val == $want))' "$1" >/dev/null \
+    || { echo "::error::$1: the generated list must name the deployment's $what and nothing else" >&2; return 1; }
+}
+
 pipeline "$WORK/dry" > "$WORK/dry.json"
 (cd "$WORK/dry" && tsl-tool "$WORK/dry.json") >/dev/null
 shopt -s nullglob
 dry=("$WORK"/dry/*.json)
 [ "${#dry[@]}" = 1 ] || { echo "::error::$LIST: expected one list, the dry run wrote ${#dry[@]}" >&2; exit 1; }
 base="$(basename "${dry[0]}")"
+check_anchors "${dry[0]}"
 seq_of() { jq -er '.LoTE.ListAndSchemeInformation.LoTESequenceNumber | numbers' "$1"; }
 
 want="$(seq_of "${dry[0]}")"
@@ -51,6 +73,7 @@ fi
 
 pipeline "$OUT" "$PKCS11_URI" "$PKCS11_KEY_LABEL" "$PKCS11_CERT_LABEL" "$PKCS11_KEY_ID" > "$WORK/sign.json"
 (cd "$OUT" && tsl-tool "$WORK/sign.json")
+check_anchors "$OUT/$base"
 got="$(seq_of "$OUT/$base")"
 [ "$got" = "$want" ] || { echo "::error::$base: signed sequence number $got, expected $want" >&2; exit 1; }
 echo "$base: sequence number $got"
