@@ -27,7 +27,7 @@ echo "== packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -y -q yubihsm-connector yubihsm-shell yubihsm-pkcs11 libyubihsm-usb1 libyubihsm-http1 \
-  curl git jq file ca-certificates openssl gettext-base >/dev/null
+  curl git jq file ca-certificates openssl >/dev/null
 # gh >= 2.49 verifies release attestations and posts PR comments from the runner.
 if ! command -v gh >/dev/null || ! gh attestation --help >/dev/null 2>&1; then
   install -dm755 /etc/apt/keyrings

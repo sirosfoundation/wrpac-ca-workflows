@@ -4,8 +4,9 @@
 # The lists live in the registry repository under <lists-dir>/<name>/, each a
 # tsl-tool list directory (scheme.yaml, entities/), the layout
 # sirosfoundation/trust-lists uses. The workflow writes each list's pipeline
-# itself (generate, increment the sequence, publish signed with the HSM key):
-# a registry cannot add sources or change how the lists are signed. They are signed on the instance's
+# itself (scripts/sign-trust-list.sh: generate, increment the sequence from
+# the last published list, publish signed with the HSM key): a registry cannot
+# add sources or change how the lists are signed. They are signed on the instance's
 # HSM with the dedicated trust-list key (docs/hsm-ceremony.md, "Adding the
 # trust-list signing key"), whose self-signed certificate is
 # <lists-dir>/signer.pem. The output and signer.pem land in the state
@@ -72,15 +73,13 @@ jobs:
           set -euo pipefail
           SIGNER="$PWD/$LISTS/signer.pem"
           [ -f "$SIGNER" ] || { echo "::error::$LISTS/signer.pem is missing (see docs/hsm-ceremony.md)"; exit 1; }
-          command -v envsubst >/dev/null || { echo "::error::envsubst is missing: rerun scripts/host-setup.sh"; exit 1; }
           .wrpac-ca/scripts/hsm-audit-drain.sh lists-check
           .wrpac-ca/scripts/check-list-signer.sh "$SIGNER" "${{ inputs.key-id }}" \
             "${{ inputs.pkcs11-module }}" "${{ inputs.token-label }}" "${{ inputs.key-label }}"
           # Sign into a fresh directory and replace the published one only when
           # every list has signed, so a removed or renamed list stops being served.
-          STAGE="$(mktemp -d)"; pipeline=""
-          # The expanded pipeline holds the PIN: never print it, remove it on any exit.
-          trap 'rm -rf "$STAGE"; [ -z "$pipeline" ] || rm -f "$pipeline"' EXIT
+          STAGE="$(mktemp -d)"
+          trap 'rm -rf "$STAGE"' EXIT
           export OUTPUT_DIR="$STAGE"
           export PKCS11_URI="pkcs11:module=${{ inputs.pkcs11-module }};pin=${YUBIHSM_PIN};token=${{ inputs.token-label }}"
           export PKCS11_KEY_LABEL="${{ inputs.key-label }}"
@@ -93,12 +92,7 @@ jobs:
             echo "::group::$name"
             .wrpac-ca/scripts/hsm-audit-drain.sh "lists-$name"
             out="$STAGE/.lists/$name"; mkdir -p "$out"
-            pipeline="$(mktemp --suffix=.yaml)"
-            # shellcheck disable=SC2016 # envsubst takes the variable names literally
-            LIST_DIR="$PWD/$dir" OUT="$out" envsubst '$LIST_DIR $OUT $PKCS11_URI $PKCS11_KEY_LABEL $PKCS11_CERT_LABEL $PKCS11_KEY_ID' \
-              < .wrpac-ca/templates/trust-list-pipeline.yaml > "$pipeline"
-            (cd "$out" && tsl-tool "$pipeline")
-            rm -f "$pipeline"; pipeline=""
+            .wrpac-ca/scripts/sign-trust-list.sh "$PWD/$dir" "$out" "$PWD/state/trust-lists"
             # Each list publishes under its own distribution-point name; two
             # lists writing the same file would silently replace one another.
             for f in "$out"/*; do
