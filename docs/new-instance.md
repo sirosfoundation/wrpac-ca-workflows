@@ -43,6 +43,14 @@ Environment as `STATE_DEPLOY_KEY`, then destroy the local copy. `apply`,
   operational auth key's 4-hex-digit ID followed by its password, from the
   ceremony. It lives nowhere else.
 
+## 4b. Environment `trust-lists` on the registry repo
+
+- Deployment branches: protected branches only. No required reviewers: the
+  lists key reaches only the trust-list key's domain (docs/hsm-ceremony.md).
+- Secrets: `PKCS11_PIN`, the lists auth key's 4-hex-digit ID followed by its
+  password, and `STATE_DEPLOY_KEY`, a deploy key of its own with write access
+  to the state repository.
+
 ## 5. Actions settings on the registry repo
 
 - Fork pull request workflows: **require approval for all outside
