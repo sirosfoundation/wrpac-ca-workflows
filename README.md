@@ -42,6 +42,8 @@ rulesets, Environment, deploy key, Pages, DNS, runner, bootstrap.
 [`docs/host-setup.md`](docs/host-setup.md) prepares a signer host, and
 [`docs/hsm-ceremony.md`](docs/hsm-ceremony.md) generates the keys and
 replicates them to a cold standby.
+[`docs/local-testing.md`](docs/local-testing.md) explains how to run the
+operations locally and test them with a software HSM.
 
 ## Invariants the workflows protect
 

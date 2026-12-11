@@ -46,42 +46,35 @@ jobs:
       - name: Install siros-wrpac-tool ${{ inputs.tool-version }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .wrpac-ca/scripts/install-tool.sh "${{ inputs.tool-version }}" "${{ inputs.tool-sha256-amd64 }}" "${{ inputs.tool-sha256-arm64 }}"
+          TOOL_VERSION: ${{ inputs.tool-version }}
+          TOOL_SHA256_AMD64: ${{ inputs.tool-sha256-amd64 }}
+          TOOL_SHA256_ARM64: ${{ inputs.tool-sha256-arm64 }}
+        run: make -f .wrpac-ca/Makefile install-ca-tool
+
+      - name: List changed files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json files --jq '.files[].path' > changed.txt
 
       - name: Plan
         id: plan
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh pr view "${{ github.event.pull_request.number }}" --json files --jq '.files[].path' > changed.txt
-          specs_changed=false
-          grep -Eq '^(clients/[^/]+\.(ya?ml|csr)|templates/[^/]+\.ya?ml)$' changed.txt && specs_changed=true
-          if [[ ! -f state/deployment/register.json ]]; then
-            if [[ "$specs_changed" == true ]]; then
-              echo "::error::${{ inputs.state-repo }} has no deployment yet; run the bootstrap workflow before registering parties"
-              exit 1
-            fi
-            echo "state not bootstrapped and no registration changes in this pull request; nothing to plan" | tee plan.txt
-            exit 0
-          fi
-          siros-wrpac-tool apply -d state/deployment --from clients --dry-run | tee plan.txt
-          .wrpac-ca/scripts/plan-guard.sh plan.txt changed.txt
+          STATE_DIR: state
+          REGISTRY_DIR: .
+          STATE_REPO: ${{ inputs.state-repo }}
+          PLAN_FILE: plan.txt
+          CHANGED_FILE: changed.txt
+        run: make -f .wrpac-ca/Makefile plan
 
       - name: Comment
         if: always() && github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          STATE_REPO: ${{ inputs.state-repo }}
+          TOOL_VERSION: ${{ inputs.tool-version }}
+          PLAN_FILE: plan.txt
+          COMMENT_FILE: comment.md
         run: |
-          {
-            echo "### Registration plan"
-            echo
-            if [[ -s plan.txt ]]; then
-              echo '```'; cat plan.txt; echo '```'
-            else
-              echo "Plan failed; see the *plan* check for the error."
-            fi
-            echo
-            echo "_siros-wrpac-tool ${{ inputs.tool-version }} · dry run against \`${{ inputs.state-repo }}\` · nothing was signed._"
-          } > comment.md
+          make -f .wrpac-ca/Makefile render-plan-comment
           .wrpac-ca/scripts/pr-comment.sh "${{ github.repository }}" "${{ github.event.pull_request.number }}" wrpac-plan comment.md

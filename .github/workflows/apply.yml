@@ -92,58 +92,41 @@ jobs:
       - name: Install siros-wrpac-tool ${{ inputs.tool-version }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .wrpac-ca/scripts/install-tool.sh "${{ inputs.tool-version }}" "${{ inputs.tool-sha256-amd64 }}" "${{ inputs.tool-sha256-arm64 }}"
-
-      - name: Plan and guard
-        run: |
-          set -euo pipefail
-          siros-wrpac-tool apply -d state/deployment --from clients --dry-run | tee plan.txt
-          BEFORE="${{ github.event.before }}"
-          if [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "$BEFORE" 2>/dev/null; then
-            git ls-files clients > changed.txt      # first push or force push: treat every spec as touched
-          else
-            git diff --name-only "$BEFORE" "${{ github.sha }}" > changed.txt
-          fi
-          .wrpac-ca/scripts/plan-guard.sh plan.txt changed.txt
+          TOOL_VERSION: ${{ inputs.tool-version }}
+          TOOL_SHA256_AMD64: ${{ inputs.tool-sha256-amd64 }}
+          TOOL_SHA256_ARM64: ${{ inputs.tool-sha256-arm64 }}
+        run: make -f .wrpac-ca/Makefile install-ca-tool
 
       - name: Apply
         env:
           SIROS_WRPAC_PKCS11_PIN: ${{ secrets.YUBIHSM_PIN }}
           YUBIHSM_PKCS11_CONF: ${{ inputs.pkcs11-conf }}
-        run: |
-          set -euo pipefail
-          # git drops empty directories; tools up to v0.3.1 do not recreate issued/
-          mkdir -p state/deployment/issued
-          .wrpac-ca/scripts/hsm-audit-drain.sh apply
-          siros-wrpac-tool apply -d state/deployment --from clients --out state/clients
-          .wrpac-ca/scripts/hsm-audit-drain.sh end
+          STATE_DIR: state
+          REGISTRY_DIR: .
+          PLAN_FILE: plan.txt
+          CHANGED_FILE: changed.txt
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: make -f .wrpac-ca/Makefile apply
 
       - name: Commit state
         id: commit
-        run: .wrpac-ca/scripts/commit-state.sh state "apply ${{ github.repository }}@${GITHUB_SHA::12}"
+        env:
+          STATE_DIR: state
+          RUN_SHA: ${{ github.sha }}
+        run: .wrpac-ca/scripts/commit-state.sh "$STATE_DIR" "apply $GITHUB_REPOSITORY@${RUN_SHA::12}"
 
       - name: Report back on the pull request
         if: steps.commit.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          STATE_DIR: state
+          PLAN_FILE: plan.txt
+          COMMENT_FILE: comment.md
+          STATE_REPO: ${{ inputs.state-repo }}
+          STATE_COMMIT_SHA: ${{ steps.commit.outputs.sha }}
         run: |
-          set -euo pipefail
-          STATE_URL="https://github.com/${{ inputs.state-repo }}"
-          BASE_URL="$(jq -r '.base_url' state/deployment/register.json)"
-          {
-            echo "### Applied"
-            echo
-            echo '```'; cat plan.txt; echo '```'
-            echo
-            echo "State commit: ${STATE_URL}/commit/${{ steps.commit.outputs.sha }}"
-            echo
-            echo "Issued material, per client:"
-            tail -n +2 plan.txt | awk '$1=="issue" || $1=="reissue" {print $2}' | while read -r id; do
-              echo "- \`${id}\`: ${STATE_URL}/tree/${{ steps.commit.outputs.sha }}/clients/${id}, served at ${BASE_URL}/clients/${id}/ (\`wrpac.pem\`, \`wrprc.jwt\`, and \`verifier_info.json\` for a party that requests credentials)"
-            done
-            echo
-            echo "_Published to the registrar's CRL, status list, register, LoTE and TSL by the state repository's Pages deploy._"
-          } > comment.md
+          make -f .wrpac-ca/Makefile render-applied-comment
           for pr in $(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/pulls" --jq '.[].number'); do
             .wrpac-ca/scripts/pr-comment.sh "${{ github.repository }}" "$pr" wrpac-applied comment.md
           done
