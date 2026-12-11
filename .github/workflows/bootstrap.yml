@@ -63,30 +63,31 @@ jobs:
       - name: Install siros-wrpac-tool ${{ inputs.tool-version }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .wrpac-ca/scripts/install-tool.sh "${{ inputs.tool-version }}" "${{ inputs.tool-sha256-amd64 }}" "${{ inputs.tool-sha256-arm64 }}"
+          TOOL_VERSION: ${{ inputs.tool-version }}
+          TOOL_SHA256_AMD64: ${{ inputs.tool-sha256-amd64 }}
+          TOOL_SHA256_ARM64: ${{ inputs.tool-sha256-arm64 }}
+        run: make -f .wrpac-ca/Makefile install-ca-tool
 
       - name: Init
         env:
           SIROS_WRPAC_PKCS11_PIN: ${{ secrets.YUBIHSM_PIN }}
           YUBIHSM_PKCS11_CONF: ${{ inputs.pkcs11-conf }}
-        run: |
-          set -euo pipefail
-          if [[ -f state/deployment/register.json ]]; then
-            echo "::error::${{ inputs.state-repo }} is already initialised; refusing to replace its CA"; exit 1
-          fi
-          .wrpac-ca/scripts/hsm-audit-drain.sh init
-          siros-wrpac-tool init -d state/deployment \
-            --base-url "${{ inputs.base-url }}" \
-            --ca-name "${{ inputs.ca-name }}" --registrar-name "${{ inputs.registrar-name }}" \
-            --organization "${{ inputs.organization }}" --country "${{ inputs.country }}" \
-            --crl-validity "${{ inputs.crl-validity }}" --status-list-validity "${{ inputs.status-list-validity }}" \
-            --pkcs11-module "${{ inputs.pkcs11-module }}" --pkcs11-token "${{ inputs.pkcs11-token }}" \
-            --ca-key-label "${{ inputs.ca-key-label }}" --registrar-key-label "${{ inputs.registrar-key-label }}"
-          # Nothing secret may be committed. With PKCS#11 the tool writes no key
-          # file; make that a hard check rather than a belief.
-          if ls state/deployment/*.key >/dev/null 2>&1; then
-            echo "::error::a private key file was written to the deployment; aborting before commit"; exit 1
-          fi
-          .wrpac-ca/scripts/hsm-audit-drain.sh end
+          STATE_DIR: state
+          STATE_REPO: ${{ inputs.state-repo }}
+          BASE_URL: ${{ inputs.base-url }}
+          CA_NAME: ${{ inputs.ca-name }}
+          REGISTRAR_NAME: ${{ inputs.registrar-name }}
+          ORGANIZATION: ${{ inputs.organization }}
+          COUNTRY: ${{ inputs.country }}
+          CRL_VALIDITY: ${{ inputs.crl-validity }}
+          STATUS_LIST_VALIDITY: ${{ inputs.status-list-validity }}
+          PKCS11_MODULE: ${{ inputs.pkcs11-module }}
+          PKCS11_TOKEN: ${{ inputs.pkcs11-token }}
+          CA_KEY_LABEL: ${{ inputs.ca-key-label }}
+          REGISTRAR_KEY_LABEL: ${{ inputs.registrar-key-label }}
+        run: make -f .wrpac-ca/Makefile bootstrap
       - name: Commit state
-        run: .wrpac-ca/scripts/commit-state.sh state "bootstrap ${{ inputs.base-url }}"
+        env:
+          STATE_DIR: state
+          COMMIT_MESSAGE: bootstrap ${{ inputs.base-url }}
+        run: .wrpac-ca/scripts/commit-state.sh "$STATE_DIR" "$COMMIT_MESSAGE"

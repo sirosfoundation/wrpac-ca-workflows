@@ -49,21 +49,23 @@ jobs:
       - name: Install siros-wrpac-tool ${{ inputs.tool-version }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .wrpac-ca/scripts/install-tool.sh "${{ inputs.tool-version }}" "${{ inputs.tool-sha256-amd64 }}" "${{ inputs.tool-sha256-arm64 }}"
+          TOOL_VERSION: ${{ inputs.tool-version }}
+          TOOL_SHA256_AMD64: ${{ inputs.tool-sha256-amd64 }}
+          TOOL_SHA256_ARM64: ${{ inputs.tool-sha256-arm64 }}
+        run: make -f .wrpac-ca/Makefile install-ca-tool
       - name: Publish
         env:
           SIROS_WRPAC_PKCS11_PIN: ${{ secrets.YUBIHSM_PIN }}
           YUBIHSM_PKCS11_CONF: ${{ inputs.pkcs11-conf }}
-        run: |
-          set -euo pipefail
-          .wrpac-ca/scripts/hsm-audit-drain.sh publish
-          siros-wrpac-tool publish -d state/deployment
-          .wrpac-ca/scripts/hsm-audit-drain.sh end
+          STATE_DIR: state
+          REGISTRY_DIR: .
+        run: make -f .wrpac-ca/Makefile publish
       - name: Commit state
-        run: .wrpac-ca/scripts/commit-state.sh state "publish (scheduled, ${{ github.run_id }})"
+        env:
+          STATE_DIR: state
+          COMMIT_MESSAGE: publish (scheduled, ${{ github.run_id }})
+        run: .wrpac-ca/scripts/commit-state.sh "$STATE_DIR" "$COMMIT_MESSAGE"
       - name: Ping heartbeat monitor
         env:
           HEARTBEAT_URL: ${{ secrets.HEARTBEAT_URL }}
-        run: |
-          [ -n "${HEARTBEAT_URL:-}" ] || exit 0
-          curl -fsS --max-time 10 "$HEARTBEAT_URL" >/dev/null 2>&1 || echo "::warning::heartbeat ping failed"
+        run: make -f .wrpac-ca/Makefile publish-heartbeat

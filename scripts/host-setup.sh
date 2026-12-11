@@ -48,7 +48,12 @@ connector = http://127.0.0.1:12345
 debug = 0
 CONF
 chmod 0644 /etc/yubihsm_pkcs11.conf
-MODULE="$(ls /usr/lib/*/pkcs11/yubihsm_pkcs11.so 2>/dev/null | head -1)"
+MODULE=""
+for candidate in /usr/lib/*/pkcs11/yubihsm_pkcs11.so; do
+  [[ -e "$candidate" ]] || continue
+  MODULE="$candidate"
+  break
+done
 echo "   module: ${MODULE:-NOT FOUND}"
 
 echo "== runner user"

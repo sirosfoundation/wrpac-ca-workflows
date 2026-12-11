@@ -9,6 +9,9 @@
 # reported as skipped so the gap is visible in the log.
 set -euo pipefail
 
+# shellcheck source=scripts/lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+
 VERSION="$1"; SHA_AMD64="$2"; SHA_ARM64="$3"; DEST="${4:-$HOME/.local/bin}"
 REPO="sirosfoundation/siros-wrpac-tool"
 
@@ -32,7 +35,7 @@ fi
 if gh attestation verify --help >/dev/null 2>&1; then
   gh attestation verify "$tmp/$ASSET" --repo "$REPO"
 else
-  echo "::warning::gh $(gh --version | head -1) cannot verify attestations; digest check only"
+  log_warn "gh $(gh --version | head -1) cannot verify attestations; digest check only"
 fi
 
 mkdir -p "$DEST"
