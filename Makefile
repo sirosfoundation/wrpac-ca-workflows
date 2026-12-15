@@ -9,7 +9,7 @@ TSL_TOOL_VERSION ?= v0.8.6
 TSL_TOOL_SHA256_AMD64 ?= e6920fa4e036c7acdfe237464f7a6fd5d9b297c369c16697b7b83f2d9ce986d9
 DEST_DIR ?= $(HOME)/.local/bin
 
-export WORKFLOWS_DIR STATE_DIR REGISTRY_DIR LISTS_DIR
+export WORKFLOWS_DIR STATE_DIR REGISTRY_DIR LISTS_DIR TOOL_VERSION
 
 .PHONY: help install-tools install-ca-tool install-tsl-tool plan check-trust-lists bootstrap apply apply-plan publish publish-heartbeat revoke trust-lists render-plan-comment render-applied-comment render-revoke-issue lint test
 
