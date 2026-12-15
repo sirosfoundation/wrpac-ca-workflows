@@ -10,9 +10,13 @@
 # SIROS_WRPAC_PKCS11_PIN, as for the other scripts.
 set -euo pipefail
 
+# shellcheck source=scripts/lib/common.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
+
 CERT="${1:?usage: check-list-signer.sh <signer.pem> <key-id-hex> [module token key-label]}"
 KEY_ID="${2:?key id missing}"
-PIN="${SIROS_WRPAC_PKCS11_PIN:?SIROS_WRPAC_PKCS11_PIN is not set}"
+require_env SIROS_WRPAC_PKCS11_PIN
+PIN="$SIROS_WRPAC_PKCS11_PIN"
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -26,16 +30,16 @@ if [[ -n $CONNECTOR ]]; then
   if ! yubihsm-shell -C "$CONNECTOR" --authkey "$((16#${PIN:0:4}))" -p "${PIN:4}" \
       -a get-public-key -i "$((16#$KEY_ID))" --outformat PEM > "$WORK/key.pem" 2> "$WORK/err"; then
     grep -v -- "${PIN:4}" "$WORK/err" >&2 || true
-    echo "::error::cannot read the public key of HSM key 0x$KEY_ID" >&2
+    log_error "cannot read the public key of HSM key 0x$KEY_ID"
     exit 1
   fi
   KEY_IN=(-pubin -in "$WORK/key.pem")
 else
   MODULE="${3:?pkcs11 module missing}" TOKEN="${4:?token label missing}" LABEL="${5:?key label missing}"
-  command -v pkcs11-tool >/dev/null || { echo "::error::pkcs11-tool is not installed" >&2; exit 1; }
+  require_cmd pkcs11-tool
   pkcs11-tool --module "$MODULE" --token-label "$TOKEN" --login --pin "$PIN" \
     --read-object --type pubkey --label "$LABEL" -o "$WORK/key.der" >/dev/null 2>&1 \
-    || { echo "::error::cannot read the public key of '$LABEL'" >&2; exit 1; }
+    || { log_error "cannot read the public key of '$LABEL'"; exit 1; }
   KEY_IN=(-pubin -inform DER -in "$WORK/key.der")
 fi
 
@@ -43,7 +47,7 @@ openssl pkey "${KEY_IN[@]}" -pubout -outform DER > "$WORK/from-key.der"
 openssl x509 -in "$CERT" -pubkey -noout | openssl pkey -pubin -pubout -outform DER > "$WORK/from-cert.der"
 
 if ! cmp -s "$WORK/from-key.der" "$WORK/from-cert.der"; then
-  echo "::error::$CERT does not belong to HSM key 0x$KEY_ID: lists signed now would verify against nothing" >&2
+  log_error "$CERT does not belong to HSM key 0x$KEY_ID: lists signed now would verify against nothing"
   exit 1
 fi
 echo "Trust-list signer certificate matches HSM key 0x$KEY_ID."

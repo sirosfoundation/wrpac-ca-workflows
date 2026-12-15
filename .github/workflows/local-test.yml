@@ -1,0 +1,34 @@
+name: local tests
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
+      - name: Lint scripts
+        run: make lint
+
+  softhsm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Install SoftHSM prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y softhsm2 opensc
+      - name: Install pinned CA and TSL tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: make install-tools
+      - name: Run SoftHSM end-to-end test
+        run: make test

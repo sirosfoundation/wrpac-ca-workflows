@@ -15,7 +15,7 @@ sudo ./host-setup.sh --runner-token <token> --name wrpac-signer-01 --group signe
 What it does, idempotently:
 
 - installs `yubihsm-connector`, `yubihsm-shell`, `yubihsm-pkcs11`, `gh` (2.49+
-  so the runner can verify release attestations and comment on PRs), `jq`, `file`;
+  so the runner can verify release attestations and comment on PRs), `jq`, `file`, `make`;
 - enables the connector on `127.0.0.1:12345` and writes
   `/etc/yubihsm_pkcs11.conf` with the connector URL and nothing else;
 - creates the `runner` user, installs the latest actions runner, registers it
@@ -29,6 +29,10 @@ job, which is a worse secret to keep there than a runner credential that can
 only take jobs. Workflows check out fresh each run.
 
 The workflows select `runs-on: {group: signers, labels: [self-hosted, Linux]}`.
+
+Before upgrading workflows on an existing signer host (including Ubuntu 26.04
+multi-instance hosts), install `make`: `sudo apt-get update && sudo apt-get install -y make`.
+The signer workflows require it.
 
 ## Standby
 

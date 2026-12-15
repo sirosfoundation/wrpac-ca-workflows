@@ -27,7 +27,7 @@ echo "== packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -y -q yubihsm-connector yubihsm-shell yubihsm-pkcs11 libyubihsm-usb1 libyubihsm-http1 \
-  curl git jq file ca-certificates openssl >/dev/null
+  curl git jq file make python3 ca-certificates openssl >/dev/null
 # gh >= 2.49 verifies release attestations and posts PR comments from the runner.
 if ! command -v gh >/dev/null || ! gh attestation --help >/dev/null 2>&1; then
   install -dm755 /etc/apt/keyrings
@@ -48,7 +48,12 @@ connector = http://127.0.0.1:12345
 debug = 0
 CONF
 chmod 0644 /etc/yubihsm_pkcs11.conf
-MODULE="$(ls /usr/lib/*/pkcs11/yubihsm_pkcs11.so 2>/dev/null | head -1)"
+MODULE=""
+for candidate in /usr/lib/*/pkcs11/yubihsm_pkcs11.so; do
+  [[ -e "$candidate" ]] || continue
+  MODULE="$candidate"
+  break
+done
 echo "   module: ${MODULE:-NOT FOUND}"
 
 echo "== runner user"

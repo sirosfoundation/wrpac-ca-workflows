@@ -61,50 +61,44 @@ jobs:
       - name: Install siros-wrpac-tool ${{ inputs.tool-version }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .wrpac-ca/scripts/install-tool.sh "${{ inputs.tool-version }}" "${{ inputs.tool-sha256-amd64 }}" "${{ inputs.tool-sha256-arm64 }}"
-
-      - name: Resolve the active serial
-        id: serial
-        run: |
-          set -euo pipefail
-          serial="$(jq -r --arg id "${{ inputs.client }}" \
-            '.entries | to_entries[] | select(.value.client_id == $id and (.value.superseded // false) == false and (.value.revoked // false) == false) | .key' \
-            state/deployment/register.json)"
-          if [[ -z "$serial" ]]; then
-            echo "::error::no active certificate for client '${{ inputs.client }}'"; exit 1
-          fi
-          echo "serial=$serial" >> "$GITHUB_OUTPUT"
+          TOOL_VERSION: ${{ inputs.tool-version }}
+          TOOL_SHA256_AMD64: ${{ inputs.tool-sha256-amd64 }}
+          TOOL_SHA256_ARM64: ${{ inputs.tool-sha256-arm64 }}
+        run: make -f .wrpac-ca/Makefile install-ca-tool
 
       - name: Revoke and republish
+        id: revoke
         env:
           SIROS_WRPAC_PKCS11_PIN: ${{ secrets.YUBIHSM_PIN }}
           YUBIHSM_PKCS11_CONF: ${{ inputs.pkcs11-conf }}
-        run: |
-          set -euo pipefail
-          .wrpac-ca/scripts/hsm-audit-drain.sh revoke
-          siros-wrpac-tool revoke -d state/deployment --reason "${{ inputs.reason }}" "${{ steps.serial.outputs.serial }}"
-          .wrpac-ca/scripts/hsm-audit-drain.sh end
+          STATE_DIR: state
+          CLIENT: ${{ inputs.client }}
+          REASON: ${{ inputs.reason }}
+        run: make -f .wrpac-ca/Makefile revoke
 
       - name: Commit state
         id: commit
-        run: .wrpac-ca/scripts/commit-state.sh state "revoke ${{ inputs.client }} (${{ steps.serial.outputs.serial }}, reason ${{ inputs.reason }})"
+        env:
+          STATE_DIR: state
+          CLIENT: ${{ inputs.client }}
+          REASON: ${{ inputs.reason }}
+          CLIENT_SERIAL: ${{ steps.revoke.outputs.serial }}
+        run: .wrpac-ca/scripts/commit-state.sh "$STATE_DIR" "revoke $CLIENT ($CLIENT_SERIAL, reason $REASON)"
 
       - name: Open the reconciliation issue
         env:
           GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          ISSUE_TITLE: Reconcile spec after emergency revocation of ${{ inputs.client }}
+          CLIENT_ID: ${{ inputs.client }}
+          CLIENT_SERIAL: ${{ steps.revoke.outputs.serial }}
+          REVOKE_REASON: ${{ inputs.reason }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          STATE_REPO: ${{ inputs.state-repo }}
+          STATE_COMMIT_SHA: ${{ steps.commit.outputs.sha }}
+          ISSUE_BODY_FILE: revoke-issue.md
         run: |
-          gh issue create --repo "${{ github.repository }}" \
-            --title "Reconcile spec after emergency revocation of ${{ inputs.client }}" \
-            --body "$(cat <<EOM
-          \`${{ inputs.client }}\` (serial \`${{ steps.serial.outputs.serial }}\`) was revoked out of band by @${{ github.actor }} with reason ${{ inputs.reason }}. The CRL and status list are republished: https://github.com/${{ inputs.state-repo }}/commit/${{ steps.commit.outputs.sha }}
-
-          The spec still says the client is active. Open a pull request setting
-
-          \`\`\`yaml
-          revoked: true
-          revocation_reason: ${{ inputs.reason }}
-          \`\`\`
-
-          in \`clients/${{ inputs.client }}.yaml\`. Until that merges, the apply workflow refuses to re-register this client unless its spec is edited deliberately.
-          EOM
-          )"
+          make -f .wrpac-ca/Makefile render-revoke-issue
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "$ISSUE_TITLE" \
+            --body-file "$ISSUE_BODY_FILE"
