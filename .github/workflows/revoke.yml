@@ -26,9 +26,9 @@ on:
       scheme-name: { type: string, default: SIROS wallet-relying party trust anchors, description: 'Unused: trust lists are built by tsl-tool in the trust-lists workflow. Kept so existing callers still validate.' }
       operator: { type: string, default: SIROS Foundation, description: 'Unused: trust lists are built by tsl-tool in the trust-lists workflow. Kept so existing callers still validate.' }
       territory: { type: string, default: SE, description: 'Unused: trust lists are built by tsl-tool in the trust-lists workflow. Kept so existing callers still validate.' }
-      tool-version: { type: string, default: v0.4.2 }
-      tool-sha256-amd64: { type: string, default: 750a5473f5570cfa252aed2936b5c6eb59f16c9ac70fb6142327b7b6eada81ed }
-      tool-sha256-arm64: { type: string, default: 63e6cba4133a6c38bc7a16ed342a98c33a26392b3e080b65bd712ad3de3901c5 }
+      tool-version: { type: string, default: v0.4.3 }
+      tool-sha256-amd64: { type: string, default: b5c2b9bae27e47b543b078df393f39416e319f3d6ee9c306119e9782a2bc014e }
+      tool-sha256-arm64: { type: string, default: 2de24da85e3c37e398f38b3712e306c88adb03f61b2c7579f86a36682a8fea14 }
       workflows-ref: { type: string, default: main }
     secrets:
       YUBIHSM_PIN: { required: true }
