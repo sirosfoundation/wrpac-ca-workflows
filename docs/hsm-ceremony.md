@@ -1,12 +1,23 @@
 # Key ceremony for a registrar instance
 
-Two P-256 signing keys on the YubiHSM 2, one operational auth key that can do
-nothing but sign with them, and a wrapped copy of both keys on the standby
-device. Decide at generation whether the keys may ever be backed up:
-`exportable-under-wrap` cannot be added later.
+Three P-384 signing keys on the YubiHSM 2 in two domains, two auth keys that
+can do nothing but sign with the keys of their own domain, and a wrapped copy
+of every key on the standby device. Decide at generation whether the keys may
+ever be backed up: `exportable-under-wrap` cannot be added later, and neither
+can a key's domains.
 
-Domain 3 is used below; pick an unused one per instance so the operational
-auth key cannot see another instance's keys on a shared device.
+- **CA domain** (3 below): the Access CA key `wrpac-ca` and the registrar key
+  `wrpac-registrar`, used by the operational key `0x0310`. The workflows that
+  use it (`bootstrap`, `apply`, `revoke`, `publish`) run in the `ca`
+  environment, which needs an approval.
+- **Lists domain** (4 below): the trust-list key `wrpac-lists`, used by the
+  lists key `0x0320`. The `trust-lists` workflow runs unattended in the
+  `trust-lists` environment: that key cannot sign with the CA or registrar
+  key, and the workflow signs only lists that name the deployment's own
+  certificates.
+
+Pick unused domains per instance so no auth key sees another instance's keys
+on a shared device. wrpac.siros.org uses 1 and 2.
 
 **Check the argument order before typing.** yubihsm-shell's positional syntax
 has changed between releases (Yubico's reference lists `put authkey` as
@@ -14,8 +25,9 @@ has changed between releases (Yubico's reference lists `put authkey` as
 `..., capabilities, delegated_capabilities, password` in another). Run
 `help put authkey`, `help generate wrapkey`, `help get wrapped`, `help put
 wrapped` and `help put option` on the installed version and adapt. What must
-not change: the labels, the domain, `sign-ecdsa` as the only capability on the
-operational key, and `exportable-under-wrap` on the two signing keys.
+not change: the labels, the domains, `sign-ecdsa` and `get-log-entries` as the
+only capabilities of the two auth keys, and `exportable-under-wrap` on the
+signing keys.
 
 ## On the primary
 
@@ -24,17 +36,19 @@ yubihsm-shell
 > connect
 > session open 1 <admin password>
 
-# Wrap key for backup, AES-256, ceremony-only.
-> generate wrapkey 0 0x0300 wrpac-wrap 3 export-wrapped,import-wrapped sign-ecdsa,exportable-under-wrap aes256
+# Wrap key for backup, AES-256, ceremony-only, in both domains.
+> generate wrapkey 0 0x0400 wrpac-wrap 3,4 export-wrapped,import-wrapped sign-ecdsa,exportable-under-wrap aes256
 
-# The two signing keys. Labels are what the register records.
-> generate asymmetric 0 0x0301 wrpac-ca        3 sign-ecdsa,exportable-under-wrap ecp256
-> generate asymmetric 0 0x0302 wrpac-registrar 3 sign-ecdsa,exportable-under-wrap ecp256
+# The signing keys. Labels are what the register and the workflows use.
+> generate asymmetric 0 0x0301 wrpac-ca        3 sign-ecdsa,exportable-under-wrap ecp384
+> generate asymmetric 0 0x0302 wrpac-registrar 3 sign-ecdsa,exportable-under-wrap ecp384
+> generate asymmetric 0 0x0303 wrpac-lists     4 sign-ecdsa,exportable-under-wrap ecp384
 
-# Operational auth key: sign and read the audit log, domain 3, no delegated
-# capabilities. Its ID in hex followed by its password is the PIN the
-# workflows use.
-> put authkey 0 0x0310 wrpac-ops 3 sign-ecdsa,get-log-entries none <ops password>
+# Auth keys: sign and read the audit log, one domain each, no delegated
+# capabilities. An auth key's ID in hex followed by its password is the PIN
+# of the environment that uses it.
+> put authkey 0 0x0310 wrpac-ops   3 sign-ecdsa,get-log-entries none <ops password>
+> put authkey 0 0x0320 wrpac-lists 4 sign-ecdsa,get-log-entries none <lists password>
 
 # Make the audit log blocking: the device refuses every operation once its
 # 62-entry log is full and unread. scripts/hsm-audit-drain.sh reads it with
@@ -49,11 +63,13 @@ yubihsm-shell
 
 > get pubkey 0 0x0301
 > get pubkey 0 0x0302
+> get pubkey 0 0x0303
 
-# Backup: wrapped export of both keys.
+# Backup: wrapped export of the three keys.
 # yubihsm-shell 2.7.1: include_seed (0) comes before the file name.
-> get wrapped 0 0x0300 asymmetric-key 0x0301 0 wrpac-ca.wrapped
-> get wrapped 0 0x0300 asymmetric-key 0x0302 0 wrpac-registrar.wrapped
+> get wrapped 0 0x0400 asymmetric-key 0x0301 0 wrpac-ca.wrapped
+> get wrapped 0 0x0400 asymmetric-key 0x0302 0 wrpac-registrar.wrapped
+> get wrapped 0 0x0400 asymmetric-key 0x0303 0 wrpac-lists.wrapped
 > session close 0
 ```
 
@@ -65,65 +81,56 @@ material never touches the runner host in the clear after the ceremony.
 ## On the standby
 
 ```
-> put wrapkey 0 0x0300 wrpac-wrap 3 export-wrapped,import-wrapped sign-ecdsa,exportable-under-wrap <32 bytes hex>
-> put wrapped 0 0x0300 wrpac-ca.wrapped
-> put wrapped 0 0x0300 wrpac-registrar.wrapped
-> put authkey 0 0x0310 wrpac-ops 3 sign-ecdsa none <same ops password>
+> put wrapkey 0 0x0400 wrpac-wrap 3,4 export-wrapped,import-wrapped sign-ecdsa,exportable-under-wrap <32 bytes hex>
+> put wrapped 0 0x0400 wrpac-ca.wrapped
+> put wrapped 0 0x0400 wrpac-registrar.wrapped
+> put wrapped 0 0x0400 wrpac-lists.wrapped
+> put authkey 0 0x0310 wrpac-ops   3 sign-ecdsa,get-log-entries none <same ops password>
+> put authkey 0 0x0320 wrpac-lists 4 sign-ecdsa,get-log-entries none <same lists password>
 ```
 
 Object IDs and labels survive import, so `KeyByLabel` finds the same key on
 either device.
 
-## Adding the trust-list signing key
+## Proving the separation
 
-The instance's trust lists (ETSI TS 119 602 LoTEs, built by tsl-tool in the
-`trust-lists` workflow) are signed with a key of their own, so that neither
-the Access CA nor the registrar key signs anything a relying party anchors
-in. Generate it in the instance's domain (3 above, 1 on wrpac.siros.org)
-with the admin key; the operational key already holds `sign-ecdsa`, so it
-needs no change.
+Before the keys are used, check that each auth key signs with its own keys
+only (any file will do as input):
 
 ```
-yubihsm-shell
-> connect
-> session open 1 <admin password>
-> generate asymmetric 0 0x0303 wrpac-lists 3 sign-ecdsa,exportable-under-wrap ecp256
-> get pubkey 0 0x0303
-> get wrapped 0 0x0300 asymmetric-key 0x0303 0 wrpac-lists.wrapped
-> session close 0
+yubihsm-shell -C <connector> --authkey 0x0320 -p <lists password> -a sign-ecdsa -i 0x0301 -A ecdsa-sha384 --in f   # must fail
+yubihsm-shell -C <connector> --authkey 0x0310 -p <ops password>   -a sign-ecdsa -i 0x0303 -A ecdsa-sha384 --in f   # must fail
+yubihsm-shell -C <connector> --authkey 0x0320 -p <lists password> -a sign-ecdsa -i 0x0303 -A ecdsa-sha384 --in f   # signs
 ```
 
-Keep `wrpac-lists.wrapped` with the other wrapped keys; on the standby,
-`put wrapped 0 0x0300 wrpac-lists.wrapped`.
+## The trust-list signer certificate
 
-The list signer's certificate is not stored on the HSM: reading an opaque
-object needs `get-opaque`, which the operational key does not have. Issue it
-self-signed into a file and commit it to the registry repository as
+The list signer's certificate is not stored on the HSM. Issue it self-signed
+with the lists key into a file and commit it to the registry repository as
 `trust-lists/signer.pem`:
 
 ```
 YUBIHSM_PKCS11_CONF=/etc/signers/<instance>/yubihsm_pkcs11.conf \
 tsl-tool -selfsign-cert \
-  -pkcs11-uri "pkcs11:module=/usr/lib/x86_64-linux-gnu/pkcs11/yubihsm_pkcs11.so;pin=0001<admin password>;token=YubiHSM" \
+  -pkcs11-uri "pkcs11:module=/usr/lib/x86_64-linux-gnu/pkcs11/yubihsm_pkcs11.so;pin=0320<lists password>;token=YubiHSM" \
   -key-label wrpac-lists -key-id 0303 \
   -subject "<domain> Trust List Signer" -days 3650 \
   -output signer.pem
 ```
 
-The PIN is the admin key's ID in 4 hex digits, then its password: `0001` for
-the key `session open 1` uses above. If your admin key has another ID, use
-that ID in both places.
-
-Without `-cert-label` tsl-tool writes the certificate only to `-output`
-(tsl-tool v0.8.6 and later). The workflow refuses to sign when
-`signer.pem` does not belong to the token key.
+Without `-cert-label` tsl-tool writes the certificate only to `-output`. The
+workflow refuses to sign when `signer.pem` does not belong to the token key.
 
 ## Afterwards
 
-- `YUBIHSM_PIN` Environment secret = `0310` + ops password.
+- Environment `ca` (required reviewers): `YUBIHSM_PIN` = `0310` + ops
+  password, and `STATE_DEPLOY_KEY`.
+- Environment `trust-lists` (no reviewers, protected branches only):
+  `PKCS11_PIN` = `0320` + lists password, and a `STATE_DEPLOY_KEY` of its
+  own (a separate deploy key on the state repository).
 - The caller passes `pkcs11-conf: /etc/signers/<instance>/yubihsm_pkcs11.conf`
   and `runner-labels` with the instance label, as `signer-host.sh add` set
   them up.
 - Store the admin password, the wrap shares and the `.wrapped` files offline,
   separately. Delete them from every host.
-- The tool creates no keys: `bootstrap` certifies these two.
+- The tool creates no keys: `bootstrap` certifies the CA and registrar keys.
