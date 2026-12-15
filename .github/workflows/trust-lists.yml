@@ -35,7 +35,7 @@ permissions:
 
 jobs:
   sign:
-    uses: sirosfoundation/g119612/.github/workflows/trust-lists.yml@v0.8.7
+    uses: sirosfoundation/g119612/.github/workflows/trust-lists.yml@v0.8.8
     with:
       runner-labels: ${{ inputs.runner-labels }}
       environment: ${{ inputs.environment }}
@@ -51,8 +51,8 @@ jobs:
       token-label: ${{ inputs.token-label }}
       key-label: ${{ inputs.key-label }}
       key-id: ${{ inputs.key-id }}
-      tsl-tool-version: v0.8.7
-      tsl-tool-sha256-amd64: TODO-after-release
+      tsl-tool-version: v0.8.8
+      tsl-tool-sha256-amd64: 7868c7a3639e4974aa55f07c668696c2556c6906f39b9bdc7258c3eafee568d4
     secrets: inherit
 
   publish:
